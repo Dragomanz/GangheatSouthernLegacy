@@ -2150,6 +2150,82 @@ function gpsTurn(R){if(!R||R.pts.length<3||R.straight)return null;const p=R.pts;
    const ang=Math.abs(d2)>Math.abs(d)?d2:d,dir=Math.abs(ang)>2.5?'uturn':ang>0?'right':'left',nm=R.names&&R.names[i-1]||'';return{dist:acc,dir,name:nm,total,ang}}}
  return{dist:total,dir:'straight',name:'',total}}
 
+/* ================= CHARLES =================
+   Easter egg from Gangheat: Ashlands. A very tall boy in a long dark coat who wanders the
+   bush-covered hills of Tasman, above the Abel Tasman coast near Kaiteriteri, eating
+   meatballs off a fork. Drawn with this game's own top-down look: his body rises away from
+   the camera like the towers do, and his shadow falls with the sun. */
+const CHAZ=(()=>{const[gx,gy]=PJ(-40.93,172.97),g={x:gx,y:gy};
+ const path=[[-600,-600],[-1200,-900],[-1600,-300],[-1300,400],[-700,700],[-300,200]].map(([dx,dy])=>[g.x+dx,g.y+dy]).filter(([x,y])=>onGround(x,y));
+ if(path.length<2)path.splice(0,path.length,[g.x-600,g.y-600],[g.x-1200,g.y-900]);
+ return{x:path[0][0],y:path[0][1],a:0,wp:1,ph:0,eat:0,talkCd:0,met:false,lines:0,eye:null,path,hf:1.55,k:2.3,r:15}})();
+const CH_LINES=["Up here! Mind your neck looking up.","Meatballs. Always on a fork. Fingers are for people with no manners.",
+ "Nobody comes all the way out to Tasman. Suits me fine.","Still alive? Good. Mind my fork.","Have a meatball. There, patched up.",
+ "I can see all of Golden Bay from up here."];
+function chUpd(dt){
+ const c=CHAZ;c.eat+=dt;c.talkCd-=dt;
+ const near=hyp(P.x-c.x,P.y-c.y),play=state==='play'&&P.alive;
+ if(play&&!P.car&&near<150){/* stop and look at you */c.a+=ad(c.a,Math.atan2(P.y-c.y,P.x-c.x))*Math.min(1,dt*3);
+  if(c.talkCd<=0&&near<120){c.talkCd=14;const t=c.met?CH_LINES[1+(c.lines++%(CH_LINES.length-1))]:CH_LINES[0];c.met=true;toast('Charles: "'+t+'"','#ffb25c');if(P.hp<(P.maxHp||100)){P.hp=P.maxHp||100;toast('Charles patched you up','#7cfc9a')}sfx('blip')}}
+ else{const w=c.path[c.wp],dx=w[0]-c.x,dy=w[1]-c.y,d=hyp(dx,dy);
+  if(d<8){c.wp=(c.wp+1)%c.path.length}
+  else{const sp=34;c.a+=ad(c.a,Math.atan2(dy,dx))*Math.min(1,dt*2);c.x+=Math.cos(c.a)*sp*dt;c.y+=Math.sin(c.a)*sp*dt;c.ph+=dt*2.2}}
+ /* his feet are solid: people and cars bump off them */
+ if(!P.car&&P.alive){const dx=P.x-c.x,dy=P.y-c.y,d=hyp(dx,dy);if(d<c.r+7&&d>.01){P.x=c.x+dx/d*(c.r+7);P.y=c.y+dy/d*(c.r+7)}}
+ for(const v of cars){if(TY[v.t].boat||v.air>0)continue;const dx=v.x-c.x,dy=v.y-c.y,d=hyp(dx,dy),m=c.r+v.w/2+4;if(d<m&&d>.01){const nx=dx/d,ny=dy/d;v.x=c.x+nx*m;v.y=c.y+ny*m;const vn=v.vx*nx+v.vy*ny;if(vn<0){v.vx-=1.6*vn*nx;v.vy-=1.6*vn*ny;if(v===P.car&&vn<-120){shake=Math.max(shake,5);sfx('crash',.5)}}}}
+ for(const p of peds){if(p.st==='down')continue;const dx=p.x-c.x,dy=p.y-c.y,d=hyp(dx,dy);if(d<c.r+6&&d>.01){p.x=c.x+dx/d*(c.r+6);p.y=c.y+dy/d*(c.r+6)}}
+}
+function chAt(t){/* a point on his body t of the way up, and how much bigger it draws there */const c=CHAZ,s=1+c.hf*t;return{x:cam.x+(c.x-cam.x)*s,y:cam.y+(c.y-cam.y)*s,s}}
+function chShadow(){/* long shadow, like the towers throw */const c=CHAZ;if(!vis(c.x,c.y,400))return;ctx.save();ctx.lineCap='round';ctx.strokeStyle='rgba(10,12,30,.28)';ctx.lineWidth=18;ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(c.x+sunX*c.hf,c.y+sunY*c.hf);ctx.stroke();ctx.restore()}
+function drawCharles(){
+ const c=CHAZ;if(!vis(c.x,c.y,1400))return;
+ const k=c.k,ca=Math.cos(c.a),sa=Math.sin(c.a),walk=Math.sin(c.ph)*5;
+ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ /* shoes on the ground */
+ const side=(sx,f)=>({x:c.x+(-sa*sx+ca*f),y:c.y+(ca*sx+sa*f)});
+ const fl=side(-5.5,walk),fr=side(5.5,-walk);
+ ctx.fillStyle='#0d0d10';for(const f of[fl,fr]){ctx.beginPath();ctx.ellipse(f.x+ca*2,f.y+sa*2,6,3.6,c.a,0,TAU);ctx.fill()}
+ /* legs up to the coat */
+ const hip=chAt(.44),hipL={x:hip.x-sa*-5*hip.s,y:hip.y+ca*-5*hip.s},hipR={x:hip.x-sa*5*hip.s,y:hip.y+ca*5*hip.s};
+ ctx.strokeStyle='#24242c';ctx.lineWidth=8.5*hip.s;ctx.beginPath();ctx.moveTo(fl.x,fl.y);ctx.lineTo(hipL.x,hipL.y);ctx.moveTo(fr.x,fr.y);ctx.lineTo(hipR.x,hipR.y);ctx.stroke();
+ /* long coat: a tapered column from the hips to the shoulders */
+ const sh=chAt(.84),hw=7.4*k*.55;
+ const q=(pt,w)=>[pt.x-sa*w*pt.s,pt.y+ca*w*pt.s,pt.x+sa*w*pt.s,pt.y-ca*w*pt.s];
+ const A=q(hip,hw*.95),B=q(sh,hw);
+ ctx.fillStyle='#1b1b22';ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(A[2],A[3]);ctx.lineTo(B[2],B[3]);ctx.lineTo(B[0],B[1]);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#33333d';ctx.lineWidth=2*sh.s;ctx.beginPath();ctx.moveTo(hip.x,hip.y);ctx.lineTo(sh.x,sh.y);ctx.stroke();
+ ctx.strokeStyle='#ff7a2a';ctx.lineWidth=1.6*sh.s;ctx.beginPath();ctx.moveTo(lerp(hip.x,sh.x,.55)+ca*3*sh.s,lerp(hip.y,sh.y,.55)+sa*3*sh.s);ctx.lineTo(sh.x+ca*3*sh.s,sh.y+sa*3*sh.s);ctx.stroke();
+ /* shoulders, arms, plate and fork, then the head on top: same shapes as everyone else, just huge */
+ const top=chAt(1),hd=chAt(.97),K=k*sh.s,KH=k*top.s,e=(1-Math.cos(c.eat*1.5))/2,up=Math.sin(c.eat*1.5)>0;
+ ctx.save();ctx.translate(sh.x,sh.y);ctx.rotate(c.a);
+ ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(2.5*K,2.5*K,5.2*K,8*K,0,0,TAU);ctx.fill();
+ /* left hand holds the plate out front */
+ const px=9*K,py=-6.2*K;ctx.strokeStyle='#1b1b22';ctx.lineWidth=2.6*K;ctx.beginPath();ctx.moveTo(0,-6*K);ctx.lineTo(px-2*K,py+1*K);ctx.stroke();
+ ctx.fillStyle='#e9e2d0';ctx.beginPath();ctx.ellipse(px,py,4.4*K,4.4*K,0,0,TAU);ctx.fill();ctx.strokeStyle='#bdb5a2';ctx.lineWidth=.6*K;ctx.stroke();
+ ctx.fillStyle='#7a3a1e';for(const[mx,my]of[[-1.4,-1.2],[1.5,-.6],[-.1,1.5]])circ(px+mx*K,py+my*K,1.25*K);
+ /* right hand takes the fork from the plate to his mouth */
+ const hx=lerp(px+1*K,5.4*K,e),hy=lerp(py+2.4*K,.6*K,e);
+ ctx.strokeStyle='#1b1b22';ctx.lineWidth=2.6*K;ctx.beginPath();ctx.moveTo(0,6*K);ctx.lineTo(lerp(6*K,4*K,e),5.4*K);ctx.lineTo(hx,hy);ctx.stroke();
+ ctx.fillStyle='#d8c3ab';circ(hx,hy,1.4*K);
+ const fa=lerp(-.9,-2.3,e),fx=hx+Math.cos(fa)*5.5*K,fy=hy+Math.sin(fa)*5.5*K;
+ ctx.strokeStyle='#c8ccd4';ctx.lineWidth=.7*K;ctx.beginPath();ctx.moveTo(hx,hy);ctx.lineTo(fx,fy);
+ const nx=-Math.sin(fa),ny=Math.cos(fa);for(let j=-1.5;j<=1.5;j++){const bx=fx+nx*j*.55*K,by=fy+ny*j*.55*K;ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(fa)*1.8*K,by+Math.sin(fa)*1.8*K)}ctx.stroke();
+ if(up||e<.5){ctx.fillStyle='#7a3a1e';circ(fx+Math.cos(fa)*1.6*K,fy+Math.sin(fa)*1.6*K,1.2*K)}
+ /* coat across the shoulders */
+ ctx.fillStyle='#1b1b22';ctx.beginPath();ctx.ellipse(0,0,4.8*K,7.4*K,0,0,TAU);ctx.fill();
+ ctx.strokeStyle='#33333d';ctx.lineWidth=.8*K;ctx.beginPath();ctx.moveTo(2*K,-3*K);ctx.lineTo(3.6*K,0);ctx.lineTo(2*K,3*K);ctx.stroke();
+ ctx.restore();
+ /* head: face forward, dark hair on top, chewing */
+ ctx.save();ctx.translate(top.x,top.y);ctx.rotate(c.a);
+ ctx.fillStyle='#d8c3ab';circ(1.6*KH,0,3.8*KH);ctx.fillStyle='#1a1412';circ(-.4*KH,0,3.9*KH);
+ ctx.beginPath();ctx.ellipse(.6*KH,0,2.6*KH,3.6*KH,0,PI*.5,PI*1.5);ctx.fill();
+ const ex=4.4*KH;ctx.fillStyle=dark>.15?'#ffb03a':'#2a1a12';circ(ex,-1.3*KH,.55*KH);circ(ex,1.3*KH,.55*KH);
+ ctx.restore();
+ CHAZ.eye={x:top.x+ca*4.4*KH,y:top.y+sa*4.4*KH,s:KH,a:c.a};
+ ctx.restore()}
+function chEyes(L){/* at night his eyes glow amber */const E=CHAZ.eye;if(!E||!vis(E.x,E.y,60))return;const g=6.5*E.s,sa=Math.sin(E.a),ca=Math.cos(E.a);
+ for(const s of[-1,1]){const x=E.x-sa*s*1.3*E.s,y=E.y+ca*s*1.3*E.s;ctx.globalAlpha=.9*L;ctx.drawImage(GW_FIRE,x-g/2,y-g/2,g,g)}}
+
 /* ================= UPDATE ================= */
 /* title screen: slow drone shots that glide down city streets, with a dip to black between them */
 const TCAM={i:-1,t:0,dur:13,x:0,y:0,z:1,fade:1,s:null,n:0};
@@ -2211,7 +2287,7 @@ function update(rdt){
  reactPre(dt);for(const p of peds)pedUpd(p,dt);for(const s of sheep)sheepUpd(s,dt);
  for(const b of bullets)bulletUpd(b,dt);bullets=bullets.filter(b=>b.life>0);
  for(const q of parts){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;const f=Math.max(0,1-dt*(q.type==='smoke'||q.type==='dust'?.8:q.type==='foam'?1.5:3));q.vx*=f;q.vy*=f}parts=parts.filter(q=>q.life>0);
- manage(dt);heliUpd(dt);weatherUpd(dt);trainUpd(dt);if(play)fogUpd(dt);
+ manage(dt);heliUpd(dt);weatherUpd(dt);chUpd(dt);trainUpd(dt);if(play)fogUpd(dt);
  if(play&&P.alive){eggsUpd(dt);callUpd(dt);wanted(dt);missionUpd(dt);pickupUpd(dt);cheatsUpd(dt);turfUpd(dt);zonesUpd(dt);jobUpd(dt);gpsUpd(dt);P.boostT=Math.max(0,P.boostT-dt)}
  if(play){saveT-=dt;if(saveT<=0){saveT=15;save()}}
  updTail(rdt)}
@@ -2824,7 +2900,7 @@ function render(){
  ctx.fill();ctx.fillStyle='rgba(8,10,20,.09)';ctx.beginPath();for(const b of vb){if(b.k==='b'&&!b.indoor){ctx.rect(b.x-9,b.y-9,b.w+18,b.h+18);ctx.rect(b.x-4,b.y-4,b.w+8,b.h+8)}else if(b.k==='r'){ctx.moveTo(b.x+b.r+8,b.y);ctx.arc(b.x,b.y,b.r+8,0,TAU)}}ctx.fill();
  ctx.fillStyle=`rgba(10,12,30,${sunA})`;ctx.beginPath();
  for(const b of vb){if(b.k==='b'){if(b.indoor)continue;const ox=sunX*b.hf,oy=sunY*b.hf;ctx.moveTo(b.x,b.y);ctx.lineTo(b.x+b.w,b.y);ctx.lineTo(b.x+b.w+ox,b.y+oy);ctx.lineTo(b.x+b.w+ox,b.y+b.h+oy);ctx.lineTo(b.x+ox,b.y+b.h+oy);ctx.lineTo(b.x,b.y+b.h);ctx.lineTo(b.x+ox,b.y+oy);ctx.lineTo(b.x+ox,b.y+b.h+oy);ctx.lineTo(b.x,b.y+b.h);ctx.closePath()}
-  else if(b.k==='t'&&!b.fount){const f=b.kind==='pine'?.16:.1;ctx.moveTo(b.x+sunX*f+b.cr,b.y+sunY*f);ctx.arc(b.x+sunX*f,b.y+sunY*f,b.cr*.9,0,TAU)}else if(b.k==='r'){ctx.moveTo(b.x+sunX*b.hf*.6+b.r,b.y+sunY*b.hf*.6);ctx.arc(b.x+sunX*b.hf*.6,b.y+sunY*b.hf*.6,b.r,0,TAU)}}ctx.fill();
+  else if(b.k==='t'&&!b.fount){const f=b.kind==='pine'?.16:.1;ctx.moveTo(b.x+sunX*f+b.cr,b.y+sunY*f);ctx.arc(b.x+sunX*f,b.y+sunY*f,b.cr*.9,0,TAU)}else if(b.k==='r'){ctx.moveTo(b.x+sunX*b.hf*.6+b.r,b.y+sunY*b.hf*.6);ctx.arc(b.x+sunX*b.hf*.6,b.y+sunY*b.hf*.6,b.r,0,TAU)}}ctx.fill();chShadow();
  for(const p of peds)if(p.st==='down'&&vis(p.x,p.y,20))drawPed(p);
  for(const c of cars)if(!TY[c.t].boat&&!TY[c.t].fly&&c.air<=0&&vis(c.x,c.y,50))drawCar(c);
  for(const c of cars)if(TY[c.t].fly&&(c.alt||0)<.15&&vis(c.x,c.y,90))drawFlyer(c);
@@ -2844,6 +2920,7 @@ function render(){
  const tall=vb.filter(o=>o.k==='b'||o.k==='r').sort((a,b)=>a.hf-b.hf);
  for(const b of tall){if(b.k==='b'){if(vis(b.x+b.w/2,b.y+b.h/2,Math.max(b.w,b.h)*(1+b.hf)+b.hf*900))drawB(b)}else if(vis(b.x,b.y,b.r+b.hf*1400))drawRound(b)}
  for(const t of vb)if(t.k==='t'&&vis(t.x,t.y,60))drawTree(t);
+ drawCharles();
  eggsDrawAir();
  boatsUnderBridges();
  if(keys.KeyR&&state==='play')gangHighlight();
@@ -2868,6 +2945,7 @@ function render(){
    for(const T of TRAINS){const w=trainCars(T)[0];if(w&&vis(w.x,w.y,300)){ctx.save();ctx.translate(w.x,w.y);ctx.rotate(w.a);ctx.drawImage(BEAM,40,-80,260,160);ctx.restore()}}
    ctx.globalAlpha=.9*L;for(const c of cars)if(c.chase&&vis(c.x,c.y,60))ctx.drawImage(Math.floor(GT*8)%2?GW_RED:GW_BLUE,c.x-45,c.y-45,90,90);
    ctx.globalAlpha=.35*L;for(const q of parts)if(q.type==='fire'&&vis(q.x,q.y,40))ctx.drawImage(GW_FIRE,q.x-40,q.y-40,80,80);
+   chEyes(L);
    if(heli&&play){ctx.globalAlpha=.55*L;ctx.drawImage(GW_WHITE,P.x-90+Math.sin(GT)*12,P.y-90+Math.cos(GT*.8)*12,180,180)}
    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}}
  if(play&&!TALK.on&&!CUT.on){const g=!M.act&&M.idx<MIS.length&&!MIS[M.idx].auto?MIS[M.idx]:null;if(g){const d=door(g.C,'ally');if(vis(d.x,d.y,80))drawChevron(d.x,d.y,'#ff5a36',g.who)}
